@@ -20,6 +20,7 @@
 #endif
 
 #include <Keypad.h>
+#include <EEPROM.h>
 #include <Preferences.h>
 /*
   Oil Monitor Firmware
@@ -112,6 +113,74 @@ const unsigned long DISPLAY_UPDATE_INTERVAL = 250; // ms
 float lastLevelCm = 0.0;
 float lastKgRemaining = 0.0;
 const float OIL_DENSITY_KG_PER_L = 0.9; // typical density
+unsigned long lastPumpEndMillis = 0;
+unsigned long pumpCooldownMs = 10000; // default 10s cooldown between runs (configurable)
+
+// Flow sensor configuration (pulse-based)
+// Using GPIO 34 (input-only on ESP32) for turbine/pulse sensor
+#define FLOW_SENSOR_PIN 34
+volatile unsigned long flowPulseCount = 0;
+float litersPerPulse = 0.0025; // adjust to your sensor calibration (L/pulse)
+// Admin menu / PIN and EEPROM persistence ----------------------------------
+const char* ADMIN_PIN = "1234"; // keypad PIN to enter admin menu
+bool adminMode = false;
+enum AdminField { ADM_NONE, ADM_LPP, ADM_DENSITY, ADM_COOLDOWN };
+AdminField adminEditing = ADM_NONE;
+String adminInput = "";
+
+struct ConfigData {
+  float litersPerPulse;
+  float oilDensityKgPerL;
+  unsigned long pumpCooldownMs;
+  uint32_t crc;
+};
+
+uint32_t configCrc(const ConfigData& c) {
+  const uint8_t* p = (const uint8_t*)&c;
+  size_t n = sizeof(ConfigData) - sizeof(uint32_t);
+  uint32_t crc = 0xFFFFFFFF;
+  for (size_t i = 0; i < n; i++) {
+    crc ^= p[i];
+    for (int j = 0; j < 8; j++) {
+      if (crc & 1) crc = (crc >> 1) ^ 0xEDB88320; else crc >>= 1;
+    }
+  }
+  return ~crc;
+}
+
+void loadConfig() {
+  EEPROM.begin(128);
+  ConfigData c;
+  EEPROM.get(0, c);
+  if (c.crc == configCrc(c)) {
+    litersPerPulse = c.litersPerPulse;
+    // guard against nonsense values
+    if (litersPerPulse <= 0 || litersPerPulse > 1.0f) litersPerPulse = 0.0025f;
+    // oil density
+    if (c.oilDensityKgPerL > 0.3f && c.oilDensityKgPerL < 1.5f) {
+      *(float*)&OIL_DENSITY_KG_PER_L = c.oilDensityKgPerL; // not ideal for const; we mirror via lastKgRemaining calc
+    }
+    pumpCooldownMs = c.pumpCooldownMs ? c.pumpCooldownMs : pumpCooldownMs;
+  }
+}
+
+void saveConfig() {
+  ConfigData c;
+  c.litersPerPulse = litersPerPulse;
+  c.oilDensityKgPerL = OIL_DENSITY_KG_PER_L;
+  c.pumpCooldownMs = pumpCooldownMs;
+  c.crc = configCrc(c);
+  EEPROM.put(0, c);
+  EEPROM.commit();
+}
+unsigned long targetPulses = 0;
+unsigned long lastPulseMillis = 0;
+const unsigned long PULSE_STALL_TIMEOUT_MS = 3000; // if no pulses within this time while pumping -> stop as stuck
+
+void IRAM_ATTR onFlowPulse() {
+  flowPulseCount++;
+  lastPulseMillis = millis();
+}
 // admin/persistence
 bool adminMode = false;
 String adminStep = "";
@@ -213,6 +282,11 @@ void setup() {
   Wire.begin();
   #endif
   initDisplay();
+  loadConfig();
+
+  // Flow sensor setup
+  pinMode(FLOW_SENSOR_PIN, INPUT);
+  attachInterrupt(digitalPinToInterrupt(FLOW_SENSOR_PIN), onFlowPulse, RISING);
   // Start preferences
   prefs.begin("oilmon", false);
   pumpFlowRateLpm = prefs.getFloat("flowRate", pumpFlowRateLpm);
@@ -402,6 +476,20 @@ void sendPumpEventToBackend(bool start, float liters) {
 void startPump(float liters) {
   if (pumpActive) return;
   if (liters <= 0) return;
+  // Safety: Wi-Fi must be connected
+  if (WiFi.status() != WL_CONNECTED) {
+    updateDisplayMain("WiFi error", "Cannot start pump");
+    Serial.println("Refusing to start pump: WiFi not connected");
+    return;
+  }
+  // Safety: cooldown between runs
+  if (millis() - lastPumpEndMillis < pumpCooldownMs) {
+    unsigned long remain = (pumpCooldownMs - (millis() - lastPumpEndMillis)) / 1000;
+    char buf[32]; snprintf(buf, sizeof(buf), "Cooldown %lu s", remain);
+    updateDisplayMain("Wait before run", buf);
+    Serial.println("Refusing to start pump: cooldown active");
+    return;
+  }
   float neededKg = liters * OIL_DENSITY_KG_PER_L;
   if (neededKg > lastKgRemaining) {
     Serial.println("Insufficient oil to pump requested amount");
@@ -412,11 +500,14 @@ void startPump(float liters) {
     return;
   }
   targetLiters = liters;
-  pumpDurationMs = (unsigned long)((liters / pumpFlowRateLpm) * 60000.0);
+  // Switch to pulse-based control: compute target pulses
+  targetPulses = (unsigned long)(liters / litersPerPulse);
+  flowPulseCount = 0;
+  lastPulseMillis = millis();
   pumpStartMillis = millis();
   pumpActive = true;
   digitalWrite(PUMP_PIN, HIGH); // assume HIGH turns pump on — change if your relay is active LOW
-  Serial.println("Pump started for " + String(liters) + " L, duration " + String(pumpDurationMs) + " ms");
+  Serial.println("Pump started for " + String(liters) + " L (target pulses: " + String(targetPulses) + ")");
   sendPumpEventToBackend(true, liters);
 }
 
@@ -426,9 +517,13 @@ void stopPump() {
   digitalWrite(PUMP_PIN, LOW);
   float elapsedMs = millis() - pumpStartMillis;
   float litersPumped = (elapsedMs / 60000.0) * pumpFlowRateLpm;
+  // Prefer pulse-based pumped value if available
+  float litersPumpedPulse = flowPulseCount * litersPerPulse;
+  if (litersPumpedPulse > 0.0) litersPumped = litersPumpedPulse;
   Serial.println("Pump stopped, liters pumped ~" + String(litersPumped, 3));
   sendPumpEventToBackend(false, litersPumped);
   targetLiters = 0.0;
+  lastPumpEndMillis = millis();
 }
 
 void loop() {
@@ -457,6 +552,38 @@ void loop() {
   char key = keypad.getKey();
   if (key) {
     Serial.println(String("Key: ") + key);
+    // Admin menu entry: press 'A', then enter PIN and '#'
+    if (!adminMode && key == 'A') { adminMode = true; adminEditing = ADM_NONE; adminInput = ""; updateDisplayMain("Admin PIN:", ""); return; }
+    if (adminMode) {
+      if (key >= '0' && key <= '9') { adminInput += key; updateDisplayMain("Admin PIN:", adminInput.c_str()); return; }
+      if (key == '#') {
+        if (adminEditing == ADM_NONE) {
+          if (adminInput == ADMIN_PIN) {
+            // Enter admin menu
+            adminInput = "";
+            updateDisplayMain("1:L/Pulse 2:Density", "3:Cooldown #:Exit");
+            adminEditing = ADM_NONE; // waiting selection
+          } else { updateDisplayMain("PIN wrong", "Exit(#) or retry"); adminInput = ""; }
+          return;
+        } else {
+          // Save current editing value
+          float val = adminInput.toFloat();
+          if (adminEditing == ADM_LPP && val > 0.00001f && val < 1.0f) { litersPerPulse = val; }
+          else if (adminEditing == ADM_DENSITY && val > 0.3f && val < 1.5f) { *(float*)&OIL_DENSITY_KG_PER_L = val; }
+          else if (adminEditing == ADM_COOLDOWN && val >= 0.0f) { pumpCooldownMs = (unsigned long)(val * 1000.0f); }
+          saveConfig();
+          adminEditing = ADM_NONE; adminInput = "";
+          updateDisplayMain("Saved", "1:L/P 2:Dens 3:Cool");
+          return;
+        }
+      }
+      if (key == '1') { adminEditing = ADM_LPP; adminInput = ""; updateDisplayMain("Liters/Pulse:", "Enter and #"); return; }
+      if (key == '2') { adminEditing = ADM_DENSITY; adminInput = ""; updateDisplayMain("Density kg/L:", "Enter and #"); return; }
+      if (key == '3') { adminEditing = ADM_COOLDOWN; adminInput = ""; updateDisplayMain("Cooldown sec:", "Enter and #"); return; }
+      if (key == 'C') { adminMode = false; adminEditing = ADM_NONE; adminInput = ""; updateDisplayMain("Exit admin", ""); return; }
+      // ignore other keys in admin mode
+      return;
+    }
     if (key >= '0' && key <= '9') {
       if (inputBuffer.length() < 8) inputBuffer += key;
     } else if (key == 'D') { // decimal point key (mapped to 'D' on keypad)
@@ -487,19 +614,25 @@ void loop() {
   // Pump state progression
   if (pumpActive) {
     unsigned long now = millis();
-    unsigned long elapsed = now - pumpStartMillis;
-    if (elapsed >= pumpDurationMs) {
+    // Pulse-based termination
+    if (flowPulseCount >= targetPulses) {
       stopPump();
     } else {
-      // Update display with remaining liters
-      float pumped = (elapsed / 60000.0) * pumpFlowRateLpm;
-      float remaining = targetLiters - pumped;
-      if (remaining < 0) remaining = 0.0;
-      char buf1[32];
-      char buf2[32];
-      snprintf(buf1, sizeof(buf1), "Pumping: %.2f L", targetLiters);
-      snprintf(buf2, sizeof(buf2), "Remaining: %.2f L", remaining);
-      updateDisplayMain(buf1, buf2);
+      // Stall detection: if running but no pulses for timeout -> stop as safety
+      if ((now - lastPulseMillis) > PULSE_STALL_TIMEOUT_MS) {
+        Serial.println("Pump stall or no flow detected — stopping");
+        stopPump();
+      } else {
+        // Update display with remaining liters using pulses
+        float pumped = flowPulseCount * litersPerPulse;
+        float remaining = targetLiters - pumped;
+        if (remaining < 0) remaining = 0.0;
+        char buf1[32];
+        char buf2[32];
+        snprintf(buf1, sizeof(buf1), "Pumping: %.2f L", targetLiters);
+        snprintf(buf2, sizeof(buf2), "Remaining: %.2f L", remaining);
+        updateDisplayMain(buf1, buf2);
+      }
     }
   } else {
     // Not pumping; update display occasionally with input buffer or readings
