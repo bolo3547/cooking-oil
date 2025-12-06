@@ -131,17 +131,50 @@ router.post('/pump-event', authenticateDevice, async (req, res) => {
 });
 
 // Admin can view pump events for a device
+// Admin: paginated pump events with optional date range
 router.get('/:deviceId/pump-events', requireAdmin, async (req, res) => {
   try {
     const device = await Device.findOne({ where: { deviceId: req.params.deviceId } });
     if (!device) return res.status(404).json({ message: 'Device not found' });
-    const events = await PumpEvent.findAll({
-      where: { deviceId: device.id },
+
+    const page = Math.max(parseInt(req.query.page || '1', 10), 1);
+    const limit = Math.min(Math.max(parseInt(req.query.limit || '20', 10), 1), 200);
+    const offset = (page - 1) * limit;
+
+    const where = { deviceId: device.id };
+    const from = req.query.from ? new Date(req.query.from) : null;
+    const to = req.query.to ? new Date(req.query.to) : null;
+    if (from && !isNaN(from)) where.timestamp = { ...(where.timestamp || {}), $gte: from };
+    if (to && !isNaN(to)) where.timestamp = { ...(where.timestamp || {}), $lte: to };
+
+    const { count, rows } = await PumpEvent.findAndCountAll({
+      where,
       order: [['timestamp', 'DESC']],
-      limit: 100,
+      offset,
+      limit,
     });
-    res.json(events);
+    res.json({ items: rows, total: count, page, limit });
   } catch (err) {
+    console.error('List pump events error:', err);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Device heartbeat to update lastSeen and status
+router.post('/heartbeat', authenticateDevice, async (req, res) => {
+  try {
+    const schema = Joi.object({ deviceId: Joi.string().required() });
+    const { error } = schema.validate(req.body);
+    if (error) return res.status(400).json({ message: error.details[0].message });
+
+    const device = await Device.findOne({ where: { deviceId: req.body.deviceId } });
+    if (!device) return res.status(404).json({ message: 'Device not found' });
+
+    const now = new Date();
+    await device.update({ lastSeen: now, status: 'online' });
+    res.json({ ok: true, lastSeen: now });
+  } catch (err) {
+    console.error('Heartbeat error:', err);
     res.status(500).json({ message: 'Server error' });
   }
 });

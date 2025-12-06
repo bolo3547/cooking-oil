@@ -21,6 +21,7 @@
 
 #include <Keypad.h>
 #include <EEPROM.h>
+#include <esp_task_wdt.h>
 #include <Preferences.h>
 /*
   Oil Monitor Firmware
@@ -115,6 +116,7 @@ float lastKgRemaining = 0.0;
 const float OIL_DENSITY_KG_PER_L = 0.9; // typical density
 unsigned long lastPumpEndMillis = 0;
 unsigned long pumpCooldownMs = 10000; // default 10s cooldown between runs (configurable)
+unsigned long stallTimeoutMs = 5000;  // default stall timeout for flow pulses (configurable)
 
 // Flow sensor configuration (pulse-based)
 // Using GPIO 34 (input-only on ESP32) for turbine/pulse sensor
@@ -132,6 +134,7 @@ struct ConfigData {
   float litersPerPulse;
   float oilDensityKgPerL;
   unsigned long pumpCooldownMs;
+  unsigned long stallTimeoutMs;
   uint32_t crc;
 };
 
@@ -161,6 +164,7 @@ void loadConfig() {
       *(float*)&OIL_DENSITY_KG_PER_L = c.oilDensityKgPerL; // not ideal for const; we mirror via lastKgRemaining calc
     }
     pumpCooldownMs = c.pumpCooldownMs ? c.pumpCooldownMs : pumpCooldownMs;
+    stallTimeoutMs = c.stallTimeoutMs ? c.stallTimeoutMs : stallTimeoutMs;
   }
 }
 
@@ -169,6 +173,7 @@ void saveConfig() {
   c.litersPerPulse = litersPerPulse;
   c.oilDensityKgPerL = OIL_DENSITY_KG_PER_L;
   c.pumpCooldownMs = pumpCooldownMs;
+  c.stallTimeoutMs = stallTimeoutMs;
   c.crc = configCrc(c);
   EEPROM.put(0, c);
   EEPROM.commit();
@@ -283,6 +288,9 @@ void setup() {
   #endif
   initDisplay();
   loadConfig();
+  // Watchdog: 10s timeout (covers WiFi & loop)
+  esp_task_wdt_init(10, true);
+  esp_task_wdt_add(NULL);
 
   // Flow sensor setup
   pinMode(FLOW_SENSOR_PIN, INPUT);
@@ -561,7 +569,7 @@ void loop() {
           if (adminInput == ADMIN_PIN) {
             // Enter admin menu
             adminInput = "";
-            updateDisplayMain("1:L/Pulse 2:Density", "3:Cooldown #:Exit");
+            updateDisplayMain("1:L/P 2:Dens 3:Cool", "4:Stall  #:Exit");
             adminEditing = ADM_NONE; // waiting selection
           } else { updateDisplayMain("PIN wrong", "Exit(#) or retry"); adminInput = ""; }
           return;
@@ -571,15 +579,19 @@ void loop() {
           if (adminEditing == ADM_LPP && val > 0.00001f && val < 1.0f) { litersPerPulse = val; }
           else if (adminEditing == ADM_DENSITY && val > 0.3f && val < 1.5f) { *(float*)&OIL_DENSITY_KG_PER_L = val; }
           else if (adminEditing == ADM_COOLDOWN && val >= 0.0f) { pumpCooldownMs = (unsigned long)(val * 1000.0f); }
+          else if (adminEditing == ADM_COOLDOWN && val < 0.0f) { pumpCooldownMs = 0; }
+          else if (adminEditing == ADM_NONE) { /* ignore */ }
+          else { stallTimeoutMs = (unsigned long)(val * 1000.0f); }
           saveConfig();
           adminEditing = ADM_NONE; adminInput = "";
-          updateDisplayMain("Saved", "1:L/P 2:Dens 3:Cool");
+          updateDisplayMain("Saved", "1:L/P 2:D 3:C 4:S");
           return;
         }
       }
       if (key == '1') { adminEditing = ADM_LPP; adminInput = ""; updateDisplayMain("Liters/Pulse:", "Enter and #"); return; }
       if (key == '2') { adminEditing = ADM_DENSITY; adminInput = ""; updateDisplayMain("Density kg/L:", "Enter and #"); return; }
       if (key == '3') { adminEditing = ADM_COOLDOWN; adminInput = ""; updateDisplayMain("Cooldown sec:", "Enter and #"); return; }
+      if (key == '4') { adminEditing = (AdminField)4; adminInput = ""; updateDisplayMain("Stall timeout s:", "Enter and #"); return; }
       if (key == 'C') { adminMode = false; adminEditing = ADM_NONE; adminInput = ""; updateDisplayMain("Exit admin", ""); return; }
       // ignore other keys in admin mode
       return;
