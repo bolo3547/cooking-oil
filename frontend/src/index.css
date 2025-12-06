@@ -1,0 +1,360 @@
+/* Removed Tailwind directives due to unknown at-rule error */
+
+/* ===========================================
+   ELON MUSK INSPIRED COLOR SCHEME
+   Clean, Minimal, High-Tech Aesthetic
+   =========================================== */
+
+/* Primary Colors - Tesla/SpaceX Inspired */
+:root {
+  /* Core Palette */
+  --color-space-black: #000000;      /* SpaceX black */
+  --color-cyber-white: #ffffff;      /* Clean white */
+  --color-tesla-red: #cc0000;        /* Tesla red accent */
+  --color-neuralink-blue: #0066cc;  /* Neuralink blue */
+  --color-starship-gray: #f5f5f5;    /* Light gray backgrounds */
+
+  /* Status Colors */
+  --color-success: #00cc44;          /* Success green */
+  --color-warning: #ff8800;          /* Warning orange */
+  --color-error: #cc0000;            /* Error red */
+  --color-info: #0066cc;             /* Info blue */
+
+  /* Gradients - SpaceX/Tesla Style */
+  --gradient-space: linear-gradient(135deg, #000000 0%, #333333 100%);
+  --gradient-tesla: linear-gradient(135deg, #cc0000 0%, #ff3333 100%);
+  --gradient-neuralink: linear-gradient(135deg, #0066cc 0%, #3399ff 100%);
+  --gradient-cyber: linear-gradient(135deg, #f5f5f5 0%, #ffffff 100%);
+
+  /* Surface Colors */
+  --color-surface-primary: #ffffff;
+  --color-surface-secondary: #f8f9fa;
+  --color-surface-tertiary: #e9ecef;
+  --color-surface-dark: #1a1a1a;
+  --color-surface-darker: #0a0a0a;
+
+  /* Text Colors */
+  --color-text-primary: #000000;
+  --color-text-secondary: #666666;
+  --color-text-tertiary: #999999;
+  --color-text-inverse: #ffffff;
+
+  /* Border Colors */
+  --color-border-light: #e0e0e0;
+  --color-border-medium: #cccccc;
+  --color-border-dark: #333333;
+
+  /* Shadow Colors */
+  --shadow-space: rgba(0, 0, 0, 0.8);
+  --shadow-light: rgba(0, 0, 0, 0.1);
+  --shadow-medium: rgba(0, 0, 0, 0.2);
+}
+
+/* ===========================================
+   COMPONENT STYLES - ELON MUSK DESIGN SYSTEM
+   =========================================== */
+
+/* SpaceX-Style Cards */
+.card-spacex {
+  background: var(--color-surface-primary);
+  border: 1px solid var(--color-border-light);
+  border-radius: 12px;
+  box-shadow: 0 4px 6px var(--shadow-light);
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.card-spacex:hover {
+  box-shadow: 0 8px 25px var(--shadow-medium);
+  transform: translateY(-2px);
+}
+
+/* Tesla-Style Buttons */
+.btn-tesla-primary {
+  background: var(--gradient-tesla);
+  color: var(--color-cyber-white);
+  border: none;
+  border-radius: 8px;
+  padding: 12px 24px;
+  font-weight: 600;
+  font-size: 14px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  box-shadow: 0 4px 15px rgba(204, 0, 0, 0.3);
+}
+
+.btn-tesla-primary:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(204, 0, 0, 0.4);
+}
+
+.btn-tesla-secondary {
+  background: var(--gradient-space);
+  color: var(--color-cyber-white);
+  border: 1px solid var(--color-border-dark);
+  border-radius: 8px;
+  padding: 12px 24px;
+  font-weight: 600;
+  font-size: 14px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.btn-tesla-secondary:hover {
+  background: var(--gradient-cyber);
+  color: var(--color-space-black);
+  border-color: var(--color-border-medium);
+}
+
+/* Neuralink-Style Status Indicators */
+.status-neuralink {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.status-online {
+  background: linear-gradient(135deg, #00cc44 0%, #00ff66 100%);
+  color: var(--color-space-black);
+  box-shadow: 0 2px 8px rgba(0, 204, 68, 0.3);
+}
+
+.status-offline {
+  background: var(--color-surface-tertiary);
+  color: var(--color-text-secondary);
+}
+
+.status-alert {
+  background: var(--gradient-tesla);
+  color: var(--color-cyber-white);
+  box-shadow: 0 2px 8px rgba(204, 0, 0, 0.3);
+  animation: pulse 2s infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.7; }
+}
+
+/* Cybertruck-Style Progress Bars */
+.progress-cybertruck {
+  height: 8px;
+  background: var(--color-surface-tertiary);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.progress-cybertruck-fill {
+  height: 100%;
+  background: var(--gradient-tesla);
+  border-radius: 4px;
+  transition: width 0.5s ease;
+  box-shadow: 0 0 10px rgba(204, 0, 0, 0.5);
+}
+
+/* Starship-Style Navigation */
+.nav-starship {
+  background: var(--gradient-space);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--color-border-dark);
+}
+
+.nav-starship-link {
+  color: var(--color-cyber-white);
+  padding: 12px 20px;
+  border-radius: 8px;
+  transition: all 0.3s ease;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  font-size: 13px;
+}
+
+.nav-starship-link:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--color-cyber-white);
+}
+
+.nav-starship-link.active {
+  background: var(--gradient-tesla);
+  color: var(--color-cyber-white);
+  box-shadow: 0 4px 15px rgba(204, 0, 0, 0.4);
+}
+
+/* Neuralink-Style Data Visualization */
+.chart-neuralink {
+  background: var(--color-surface-primary);
+  border: 1px solid var(--color-border-light);
+  border-radius: 12px;
+  padding: 20px;
+  box-shadow: 0 4px 6px var(--shadow-light);
+}
+
+.chart-neuralink-grid {
+  stroke: var(--color-border-light);
+}
+
+.chart-neuralink-line {
+  stroke: var(--color-tesla-red);
+  stroke-width: 3;
+  filter: drop-shadow(0 0 4px rgba(204, 0, 0, 0.3));
+}
+
+.chart-neuralink-bar {
+  fill: var(--gradient-tesla);
+  filter: drop-shadow(0 2px 4px rgba(204, 0, 0, 0.3));
+}
+
+/* Boring Company Style - Earthy but Clean */
+.boring-style {
+  background: linear-gradient(135deg, #8B4513 0%, #A0522D 100%);
+  color: var(--color-cyber-white);
+}
+.boring-style .card {
+  background: rgba(255, 255, 255, 0.1);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+/* ===========================================
+   DARK MODE - CYBERTRUCK INSPIRED
+   =========================================== */
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-surface-primary: #1a1a1a;
+    --color-surface-secondary: #2a2a2a;
+    --color-surface-tertiary: #333333;
+    --color-surface-dark: #0a0a0a;
+    --color-surface-darker: #000000;
+
+    --color-text-primary: #ffffff;
+    --color-text-secondary: #cccccc;
+    --color-text-tertiary: #999999;
+    --color-text-inverse: #000000;
+
+    --color-border-light: #333333;
+    --color-border-medium: #555555;
+    --color-border-dark: #cccccc;
+  }
+}
+
+/* ===========================================
+   RESPONSIVE DESIGN - TESLA STYLE
+   =========================================== */
+
+@media (max-width: 768px) {
+  .btn-tesla-primary,
+  .btn-tesla-secondary {
+    padding: 10px 20px;
+    font-size: 13px;
+  }
+
+  .nav-starship-link {
+    padding: 10px 16px;
+    font-size: 12px;
+  }
+}
+
+/* ===========================================
+   ANIMATION CLASSES - SPACEX STYLE
+   =========================================== */
+
+.animate-spacex-launch {
+  animation: launch 0.8s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+}
+
+@keyframes launch {
+  0% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-10px) scale(1.05); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+.animate-tesla-charge {
+  animation: charge 2s ease-in-out infinite;
+}
+
+@keyframes charge {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.7; }
+}
+
+/* ===========================================
+   ACCESSIBILITY - NEURALINK STYLE
+   =========================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-spacex-launch,
+  .animate-tesla-charge {
+    animation: none;
+  }
+
+  .card-spacex,
+  .btn-tesla-primary,
+  .btn-tesla-secondary {
+    transition: none;
+  }
+}
+
+/* Focus styles for keyboard navigation */
+.btn-tesla-primary:focus,
+.btn-tesla-secondary:focus,
+.nav-starship-link:focus {
+  outline: 2px solid var(--color-tesla-red);
+  outline-offset: 2px;
+}
+
+/* ===========================================
+   SIDEBAR LAYOUT ADJUSTMENTS
+   =========================================== */
+
+/* Default expanded sidebar margin */
+.sidebar-adjusted {
+  margin-left: 16rem; /* 256px = w-64 */
+}
+
+/* Collapsed sidebar margin */
+nav[class*="w-16"] ~ main.sidebar-adjusted {
+  margin-left: 4rem; /* 64px = w-16 */
+}
+
+/* Sidebar Enhancements */
+nav {
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+nav a:hover {
+  transform: translateX(4px);
+}
+
+nav button:hover {
+  transform: translateX(4px);
+}
+
+/* Mobile responsiveness */
+@media (max-width: 768px) {
+  nav {
+    transform: translateX(-100%);
+  }
+
+  nav.sidebar-open {
+    transform: translateX(0);
+  }
+
+  .sidebar-adjusted {
+    margin-left: 0 !important;
+  }
+}
